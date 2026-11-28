@@ -8,20 +8,21 @@ export const PALETTE = [
   '#dc2626', '#0891b2', '#65a30d', '#9333ea', '#ea580c', '#475569',
 ];
 
+// Reihenfolge = Startreihenfolge der Schnellerfassung: Alltagsausgaben zuerst, typische Fixkosten danach.
 const DEFAULT_CATEGORIES: [string, Kind, string][] = [
-  ['Wohnen', 'expense', 'home'],
   ['Lebensmittel', 'expense', 'shopping-cart'],
+  ['Restaurant & Café', 'expense', 'coffee'],
   ['Mobilität', 'expense', 'car'],
+  ['Freizeit', 'expense', 'ticket'],
+  ['Kleidung', 'expense', 'shirt'],
+  ['Gesundheit', 'expense', 'heart-pulse'],
+  ['Geschenke', 'expense', 'gift'],
+  ['Sonstiges', 'expense', 'circle-ellipsis'],
+  ['Wohnen', 'expense', 'home'],
   ['Versicherungen', 'expense', 'shield'],
   ['Abos & Medien', 'expense', 'tv'],
-  ['Freizeit', 'expense', 'ticket'],
-  ['Gesundheit', 'expense', 'heart-pulse'],
-  ['Kleidung', 'expense', 'shirt'],
-  ['Restaurant & Café', 'expense', 'coffee'],
   ['Bildung', 'expense', 'graduation-cap'],
-  ['Geschenke', 'expense', 'gift'],
   ['Sparen & Anlage', 'expense', 'piggy-bank'],
-  ['Sonstiges', 'expense', 'circle-ellipsis'],
   ['Gehalt', 'income', 'briefcase'],
   ['Nebeneinkünfte', 'income', 'hand-coins'],
   ['Erstattungen', 'income', 'undo-2'],

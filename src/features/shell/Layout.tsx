@@ -3,6 +3,7 @@ import {
   FileText, LayoutDashboard, List, Menu, PieChart, Plus, Settings, TrendingUp, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { useQuickAdd } from './context';
+import { QuickAdd } from '../quickadd/QuickAdd';
 
 interface NavItem {
   to: string;
@@ -82,7 +83,8 @@ function BottomNav() {
   );
 }
 
-export function Layout({ overlay }: { overlay?: React.ReactNode }) {
+export function Layout() {
+  const { isOpen, close } = useQuickAdd();
   return (
     <div className="flex min-h-dvh">
       <SideBar />
@@ -92,7 +94,7 @@ export function Layout({ overlay }: { overlay?: React.ReactNode }) {
         </div>
       </main>
       <BottomNav />
-      {overlay}
+      <QuickAdd open={isOpen} onClose={close} />
     </div>
   );
 }

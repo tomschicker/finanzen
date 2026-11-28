@@ -1,0 +1,131 @@
+import { useMemo, useState } from 'react';
+import { ChevronDown, LayoutGrid } from 'lucide-react';
+import { Sheet } from '../../ui/Sheet';
+import { AmountInput } from '../../ui/AmountInput';
+import { CategoryIcon } from '../../ui/icons';
+import { Field } from '../../ui/common';
+import { input, segment, segmentWrap } from '../../ui/styles';
+import { repo, useList, useSettings } from '../../data/repo';
+import { formatEUR, parseAmount } from '../../logic/money';
+import { todayISO } from '../../logic/dates';
+import { useToast } from '../shell/context';
+import { topCategories } from './topCategories';
+import type { Category, Kind } from '../../types';
+
+/** Schnellerfassung: Betrag tippen, Kategorie tippen, fertig. */
+export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const categories = useList('categories');
+  const accounts = useList('accounts');
+  const txs = useList('transactions');
+  const settings = useSettings();
+  const toast = useToast();
+
+  const [kind, setKind] = useState<Kind>('expense');
+  const [amount, setAmount] = useState('');
+  const [showDetails, setShowDetails] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [date, setDate] = useState(todayISO());
+  const [accountId, setAccountId] = useState<string>('');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const cents = parseAmount(amount);
+  const activeAccounts = (accounts ?? []).filter((a) => !a.archived);
+  const effectiveAccount = accountId || settings?.defaultAccountId || activeAccounts[0]?.id || '';
+
+  const shown: Category[] = useMemo(() => {
+    if (!categories) return [];
+    if (showAll) {
+      return categories.filter((c) => c.kind === kind).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    }
+    return topCategories(categories, txs ?? [], kind, todayISO(), 8);
+  }, [categories, txs, kind, showAll]);
+
+  const reset = () => {
+    setAmount('');
+    setNote('');
+    setDate(todayISO());
+    setShowDetails(false);
+    setShowAll(false);
+    setKind('expense');
+  };
+
+  const save = async (categoryId: string) => {
+    if (!cents || !effectiveAccount || saving) return;
+    setSaving(true);
+    try {
+      const t = await repo.transactions.add({
+        date: date || todayISO(), amount: cents, kind, accountId: effectiveAccount, toAccountId: null, categoryId,
+        note: note.trim(), recurringId: null, occurrenceDate: null, partIndex: null,
+      });
+      toast({
+        message: `${formatEUR(cents)} gespeichert`,
+        action: { label: 'Rückgängig', onClick: () => void repo.transactions.remove(t.id) },
+      });
+      reset();
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={kind === 'expense' ? 'Neue Ausgabe' : 'Neue Einnahme'}>
+      <div className={segmentWrap}>
+        <button type="button" className={segment(kind === 'expense')} onClick={() => setKind('expense')} aria-pressed={kind === 'expense'}>Ausgabe</button>
+        <button type="button" className={segment(kind === 'income')} onClick={() => setKind('income')} aria-pressed={kind === 'income'}>Einnahme</button>
+      </div>
+
+      <div className="my-4">
+        <AmountInput value={amount} onChange={setAmount} big autoFocus />
+        <p className="h-5 text-center text-xs text-slate-500">
+          {amount && !cents ? 'Bitte einen gültigen Betrag eingeben' : 'Betrag eingeben, dann Kategorie antippen'}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-4 gap-2">
+        {shown.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            aria-label={c.name}
+            disabled={!cents || saving}
+            onClick={() => void save(c.id)}
+            className="flex min-h-[76px] flex-col items-center justify-start gap-1 rounded-2xl p-1.5 text-center text-[11px] font-medium leading-tight text-slate-700 hover:bg-slate-100 active:scale-95 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <CategoryIcon icon={c.icon} color={c.color} />
+            <span className="line-clamp-2">{c.name}</span>
+          </button>
+        ))}
+        {!showAll && (
+          <button type="button" onClick={() => setShowAll(true)}
+            className="flex min-h-[76px] flex-col items-center justify-start gap-1 rounded-2xl p-1.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"><LayoutGrid size={20} /></span>
+            Alle
+          </button>
+        )}
+      </div>
+
+      <button type="button" onClick={() => setShowDetails((v) => !v)} className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-1 text-sm text-slate-500">
+        Details (Datum, Konto, Notiz) <ChevronDown size={16} className={showDetails ? 'rotate-180' : ''} />
+      </button>
+      {showDetails && (
+        <div className="mt-2 grid gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Datum">
+              <input type="date" className={input} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" />
+            </Field>
+            <Field label="Konto">
+              <select className={input} value={effectiveAccount} onChange={(e) => setAccountId(e.target.value)} aria-label="Konto">
+                {activeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </Field>
+          </div>
+          <Field label="Notiz">
+            <input className={input} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Notiz" placeholder="optional" />
+          </Field>
+        </div>
+      )}
+    </Sheet>
+  );
+}
