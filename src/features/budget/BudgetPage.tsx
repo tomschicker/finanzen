@@ -77,7 +77,7 @@ export default function BudgetPage() {
           <div className="mt-3"><button type="button" className={btnPrimary} onClick={() => setEditing(true)}>Budgets festlegen</button></div>
         </EmptyState>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <Card>
             <div className="mb-2 flex items-baseline justify-between">
               <span className="font-semibold">Gesamt</span>
@@ -90,7 +90,7 @@ export default function BudgetPage() {
           </Card>
 
           <Card title="Kategorien">
-            <ul className="grid gap-4">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
               {lines.map((l) => {
                 const c = cat.get(l.categoryId);
                 const rest = l.budget - l.spent;

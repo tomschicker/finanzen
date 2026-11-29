@@ -12,7 +12,7 @@ import { AXIS, GRID, euroTick, tooltipStyle } from '../analysis/charts';
 import { Investments } from './Investments';
 
 const HORIZONS = [
-  { months: 12, label: '12 Monate' },
+  { months: 12, label: '1 Jahr' },
   { months: 24, label: '2 Jahre' },
   { months: 36, label: '3 Jahre' },
   { months: 60, label: '5 Jahre' },

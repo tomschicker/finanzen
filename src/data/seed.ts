@@ -7,6 +7,7 @@ import type { Kind, NewRecord, Recurring } from '../types';
 export const PALETTE = [
   '#0d9488', '#2563eb', '#d97706', '#7c3aed', '#db2777', '#059669',
   '#dc2626', '#0891b2', '#65a30d', '#9333ea', '#ea580c', '#475569',
+  '#ca8a04', '#4f46e5', '#be185d', '#15803d', '#0369a1', '#a16207',
 ];
 
 // Reihenfolge = Startreihenfolge der Schnellerfassung: Alltagsausgaben zuerst, typische Fixkosten danach.

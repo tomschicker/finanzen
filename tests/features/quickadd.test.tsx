@@ -74,3 +74,9 @@ test('topCategories sortiert nach Häufigkeit der letzten 90 Tage', () => {
   ];
   expect(topCategories(cats, txs, 'expense', '2026-11-28', 3).map((c) => c.id)).toEqual(['c', 'b', 'a']);
 });
+
+test('topCategories ignoriert automatisch gebuchte Fixposten', () => {
+  const cats = ['a', 'b', 'c'].map((id, i) => category({ id, name: id, sortOrder: i }));
+  const txs = [1, 2, 3].map((d) => tx({ date: `2026-11-0${d}`, amount: 1, categoryId: 'c', recurringId: 'abo' }));
+  expect(topCategories(cats, txs, 'expense', '2026-11-28', 2).map((c) => c.id)).toEqual(['a', 'b']);
+});

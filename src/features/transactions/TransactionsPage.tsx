@@ -92,7 +92,7 @@ export default function TransactionsPage() {
         </EmptyState>
       )}
 
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {groups.map(([date, items]) => {
           const daySum = items.reduce((s, t) => s + (t.kind === 'income' ? t.amount : t.kind === 'expense' ? -t.amount : 0), 0);
           return (

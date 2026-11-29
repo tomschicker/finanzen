@@ -41,17 +41,17 @@ export default function RecurringPage() {
       )}
 
       {groups.length > 0 && (
-        <div className="mb-4 grid grid-cols-3 gap-2">
+        <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-3">
           <Card><p className="text-xs text-slate-500">Fixkosten / Monat</p><p className="text-lg font-bold md:text-xl" data-testid="fixed-monthly"><Money cents={fixedMonthly} /></p></Card>
           <Card><p className="text-xs text-slate-500">Fixkosten / Jahr</p><p className="text-lg font-bold md:text-xl"><Money cents={fixedYearly} /></p></Card>
-          <Card>
+          <Card className="col-span-2 flex items-baseline justify-between md:col-span-1 md:block">
             <p className="text-xs text-slate-500">Anteil am Einkommen</p>
             <p className="text-lg font-bold md:text-xl">{incomeMonthly > 0 ? `${Math.round((fixedMonthly / incomeMonthly) * 100)} %` : '–'}</p>
           </Card>
         </div>
       )}
 
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {groups.map((g) => (
           <section key={g.title}>
             <div className="mb-1 flex items-baseline justify-between px-1">

@@ -60,7 +60,7 @@ export default function AnalysisPage() {
         <Card><p className="text-xs text-slate-500">Sparquote</p><p className="text-lg font-bold">{savingsRate === null ? '–' : `${savingsRate} %`}</p></Card>
       </div>
 
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <Card title="Ausgaben nach Kategorie">
           {expenses === 0 ? (
             <EmptyState icon={<PieIcon size={28} />} title="Noch keine Ausgaben in diesem Zeitraum" />

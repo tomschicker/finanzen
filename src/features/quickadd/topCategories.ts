@@ -6,7 +6,7 @@ export function topCategories(categories: Category[], txs: Transaction[], kind: 
   const since = addDays(today, -90);
   const counts = new Map<string, number>();
   for (const t of txs) {
-    if (t.deletedAt === null && t.kind === kind && t.categoryId && t.date >= since && t.date <= today) {
+    if (t.deletedAt === null && t.recurringId === null && t.kind === kind && t.categoryId && t.date >= since && t.date <= today) {
       counts.set(t.categoryId, (counts.get(t.categoryId) ?? 0) + 1);
     }
   }
