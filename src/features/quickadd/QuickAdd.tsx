@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, LayoutGrid } from 'lucide-react';
 import { Sheet } from '../../ui/Sheet';
 import { AmountInput } from '../../ui/AmountInput';
@@ -24,10 +24,20 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   const [amount, setAmount] = useState('');
   const [showDetails, setShowDetails] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // Das Sheet bleibt dauerhaft eingehängt: Ein unverändertes Datum bedeutet „heute“ und wird erst beim Speichern bestimmt.
   const [date, setDate] = useState(todayISO());
+  const shownDay = useRef(date);
   const [accountId, setAccountId] = useState<string>('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Beim Öffnen das angezeigte Datum auf heute setzen, falls der Nutzer es nicht geändert hat.
+  useEffect(() => {
+    if (!open) return;
+    const today = todayISO();
+    setDate((d) => (d === shownDay.current ? today : d));
+    shownDay.current = today;
+  }, [open]);
 
   const cents = parseAmount(amount);
   const activeAccounts = (accounts ?? []).filter((a) => !a.archived);
@@ -44,7 +54,9 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   const reset = () => {
     setAmount('');
     setNote('');
-    setDate(todayISO());
+    const today = todayISO();
+    setDate(today);
+    shownDay.current = today;
     setShowDetails(false);
     setShowAll(false);
     setKind('expense');
@@ -55,7 +67,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
     setSaving(true);
     try {
       const t = await repo.transactions.add({
-        date: date || todayISO(), amount: cents, kind, accountId: effectiveAccount, toAccountId: null, categoryId,
+        date: !date || date === shownDay.current ? todayISO() : date, amount: cents, kind, accountId: effectiveAccount, toAccountId: null, categoryId,
         note: note.trim(), recurringId: null, occurrenceDate: null, partIndex: null,
       });
       toast({

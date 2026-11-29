@@ -1,10 +1,11 @@
 import Dexie from 'dexie';
 import { db } from '../data/db';
 import { occurrencesBetween } from './recurrence';
+import { addDays } from './dates';
 import type { ISODate, NewRecord, Recurring, Transaction } from '../types';
 
 export function occurrenceKey(recurringId: string, date: ISODate, partIndex: number | null): string {
-  return `${recurringId}|${date}|${partIndex ?? 0}`;
+  return `${recurringId}|${date}|${partIndex ?? 'all'}`;
 }
 
 /** Buchungen eines Termins: Teilposten mit eigener Kategorie getrennt, Rest zusammen. */
@@ -36,7 +37,9 @@ export function planBookings(recurrings: Recurring[], existingKeys: Set<string>,
   const out: NewRecord<Transaction>[] = [];
   for (const r of recurrings) {
     if (!r.autoBook || r.deletedAt !== null) continue;
-    for (const date of occurrencesBetween(r, r.startDate, today)) {
+    // Nach einer Bearbeitung gilt alles bis `bookedThrough` als erledigt – kein Nachbuchen mit dem neuen Plan.
+    const from = r.bookedThrough && r.bookedThrough >= r.startDate ? addDays(r.bookedThrough, 1) : r.startDate;
+    for (const date of occurrencesBetween(r, from, today)) {
       if (r.skippedDates.includes(date)) continue;
       for (const b of bookingsFor(r, date)) {
         if (!existingKeys.has(b.occurrenceKey!)) out.push(b);

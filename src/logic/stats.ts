@@ -125,11 +125,18 @@ export function cashflowByMonth(txs: Transaction[], fromK: MonthKey, toK: MonthK
   return out;
 }
 
-/** Ø variable Ausgaben der letzten `months` vollständigen Monate (nur Monate ab der ersten Buchung). */
+/** Erster vollständig erfasster Monat: der Monat der ersten Buchung, wenn sie am 1. liegt, sonst der Folgemonat. */
+function firstFullMonth(live: Transaction[]): MonthKey | null {
+  if (live.length === 0) return null;
+  const first = live.reduce((m, t) => (t.date < m ? t.date : m), live[0].date);
+  return first.endsWith('-01') ? monthKey(first) : addMonthsKey(monthKey(first), 1);
+}
+
+/** Ø variable Ausgaben der letzten `months` vollständigen Monate (angebrochener Startmonat zählt nicht). */
 export function avgVariableExpense(txs: Transaction[], today: ISODate, months: number): Cents {
   const live = txs.filter(alive);
-  if (live.length === 0) return 0;
-  const firstMonth = monthKey(live.reduce((m, t) => (t.date < m ? t.date : m), live[0].date));
+  const firstMonth = firstFullMonth(live);
+  if (!firstMonth) return 0;
   const current = monthKey(today);
   let sum = 0;
   let count = 0;
@@ -143,8 +150,8 @@ export function avgVariableExpense(txs: Transaction[], today: ISODate, months: n
   return count === 0 ? 0 : Math.round(sum / count);
 }
 
-/** Gibt es mindestens einen vollständigen Monat mit Buchungen vor dem aktuellen Monat? */
+/** Gibt es mindestens einen vollständig erfassten Monat vor dem aktuellen Monat? */
 export function hasFullMonthOfData(txs: Transaction[], today: ISODate): boolean {
-  const current = monthKey(today);
-  return txs.some((t) => alive(t) && monthKey(t.date) < current);
+  const first = firstFullMonth(txs.filter(alive));
+  return first !== null && first < monthKey(today);
 }

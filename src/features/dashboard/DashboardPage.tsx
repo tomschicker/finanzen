@@ -8,7 +8,7 @@ import { useList, useSettings } from '../../data/repo';
 import { addDays, formatDateDE, formatDayDE, formatMonthDE, monthKey, todayISO } from '../../logic/dates';
 import { formatEUR } from '../../logic/money';
 import { availableUntilMonthEnd } from '../../logic/forecast';
-import { budgetStatus, monthSummary, totalBalance } from '../../logic/stats';
+import { budgetStatus, hasFullMonthOfData, monthSummary, totalBalance } from '../../logic/stats';
 import { isCancellationSoon, nextCancellationDeadline } from '../../logic/contract';
 import { InstallHint } from '../shell/InstallHint';
 import { BackupReminder } from '../shell/BackupReminder';
@@ -56,6 +56,9 @@ export default function DashboardPage() {
       <section className="mb-4 mt-1 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 to-brand-800 p-5 text-white shadow-lg shadow-brand-800/20" data-testid="available">
         <p className="text-sm text-brand-100">Verfügbar bis Monatsende</p>
         <p className={`tabular text-4xl font-bold tracking-tight ${available < 0 ? 'text-red-200' : ''}`}>{formatEUR(available)}</p>
+        {txs.length > 0 && !hasFullMonthOfData(txs, today) && (
+          <p className="mt-1 text-xs text-brand-100">Schätzung – es ist noch kein vollständiger Monat erfasst, die Prognose wird mit der Zeit genauer.</p>
+        )}
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-brand-100">
           <span>Kontostand <strong className="tabular text-white">{formatEUR(balance)}</strong></span>
           <span>Ein <strong className="tabular text-white">{formatEUR(summary.income)}</strong></span>

@@ -22,20 +22,60 @@ export class BackupError extends Error {
 
 const INVALID = 'Die Datei ist kein gültiges Finanzen-Backup.';
 
-/** Kompletter Datenbestand inkl. gelöschter Datensätze. Setzt danach `lastBackupAt`. */
+/** Kompletter Datenbestand inkl. gelöschter Datensätze. */
 export async function exportAll(): Promise<BackupFile> {
   const data = {} as BackupFile['data'];
   await db.transaction('r', [...TABLES.map((t) => db[t]), db.settings], async () => {
     for (const t of TABLES) data[t] = await db[t].toArray();
     data.settings = await db.settings.toArray();
   });
-  const file: BackupFile = { app: 'finanzen', schemaVersion: SCHEMA_VERSION, exportedAt: Date.now(), data };
-  await updateSettings({ lastBackupAt: file.exportedAt });
-  return file;
+  return { app: 'finanzen', schemaVersion: SCHEMA_VERSION, exportedAt: Date.now(), data };
 }
 
-const isRecord = (r: unknown): r is { id: string; updatedAt: number } =>
-  typeof r === 'object' && r !== null && typeof (r as { id: unknown }).id === 'string' && typeof (r as { updatedAt: unknown }).updatedAt === 'number';
+/** Erst aufrufen, wenn die Backup-Datei wirklich gespeichert bzw. geteilt wurde. */
+export async function markBackupDone(): Promise<void> {
+  await updateSettings({ lastBackupAt: Date.now() });
+}
+
+type Row = Record<string, unknown>;
+const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDateOrNull = (v: unknown) => v === null || v === undefined || isDate(v);
+const isInt = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v);
+const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v: unknown) => typeof v === 'string';
+const oneOf = (...vals: string[]) => (v: unknown) => typeof v === 'string' && vals.includes(v);
+
+const BASE_CHECK = (r: Row) =>
+  isStr(r.id) && isNum(r.createdAt) && isNum(r.updatedAt) && (r.deletedAt === null || isNum(r.deletedAt));
+
+const TABLE_CHECK: Record<TableName, (r: Row) => boolean> = {
+  accounts: (r) => isStr(r.name) && isInt(r.openingBalance) && isDate(r.openingDate) && typeof r.archived === 'boolean',
+  categories: (r) => isStr(r.name) && oneOf('income', 'expense')(r.kind) && isStr(r.icon) && isStr(r.color) && isNum(r.sortOrder),
+  transactions: (r) =>
+    isDate(r.date) && isInt(r.amount) && (r.amount as number) > 0 && oneOf('income', 'expense', 'transfer')(r.kind) &&
+    isStr(r.accountId) && isStr(r.note),
+  recurrings: (r) =>
+    isStr(r.name) && oneOf('income', 'expense')(r.kind) && isDate(r.startDate) && isDateOrNull(r.endDate) && isInt(r.amount) &&
+    Array.isArray(r.parts) && (r.parts as Row[]).every((p) => isStr(p.name) && isInt(p.amount)) &&
+    Array.isArray(r.skippedDates) && typeof r.autoBook === 'boolean' &&
+    oneOf('weekly', 'monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly')(r.interval),
+  budgets: (r) => isStr(r.categoryId) && isInt(r.amount) && typeof r.validFrom === 'string' && /^\d{4}-\d{2}$/.test(r.validFrom),
+  investments: (r) =>
+    isStr(r.name) && isInt(r.currentValue) && isDate(r.valueDate) && isInt(r.monthlyContribution) &&
+    typeof r.returns === 'object' && r.returns !== null &&
+    ['pessimistic', 'expected', 'optimistic'].every((k) => isNum((r.returns as Row)[k])) && Array.isArray(r.history),
+};
+
+/** Prüft jeden Datensatz eines Backups; wirft `BackupError`, wenn etwas nicht passt. */
+function validate(f: BackupFile): void {
+  for (const t of TABLES) {
+    for (const r of f.data[t]) {
+      if (typeof r !== 'object' || r === null || !BASE_CHECK(r as Row) || !TABLE_CHECK[t](r as Row)) {
+        throw new BackupError(INVALID);
+      }
+    }
+  }
+}
 
 /** Prüft und liest eine Backup-Datei. Wirft `BackupError` mit verständlicher Meldung. */
 export function parseBackup(text: string): BackupFile {
@@ -56,35 +96,44 @@ export function parseBackup(text: string): BackupFile {
 
 /** Spielt ein Backup ein – alles oder nichts. */
 export async function importBackup(f: BackupFile, mode: 'replace' | 'merge'): Promise<{ added: number; updated: number }> {
-  for (const t of TABLES) if (!f.data[t].every(isRecord)) throw new BackupError(INVALID);
+  validate(f);
   let added = 0;
   let updated = 0;
-  await db.transaction('rw', [...TABLES.map((t) => db[t]), db.settings], async () => {
-    for (const t of TABLES) {
-      const rows = f.data[t] as { id: string; updatedAt: number }[];
-      const table = db[t] as unknown as import('dexie').Table<{ id: string; updatedAt: number }, string>;
-      if (mode === 'replace') {
-        await table.clear();
-        await table.bulkAdd(rows);
-        added += rows.length;
-      } else {
+  type Rec = { id: string; updatedAt: number; occurrenceKey?: string };
+  try {
+    await db.transaction('rw', [...TABLES.map((t) => db[t]), db.settings], async () => {
+      for (const t of TABLES) {
+        const rows = f.data[t] as Rec[];
+        const table = db[t] as unknown as import('dexie').Table<Rec, string>;
+        if (mode === 'replace') {
+          await table.clear();
+          await table.bulkAdd(rows);
+          added += rows.length;
+          continue;
+        }
         for (const row of rows) {
-          const local = await table.get(row.id);
+          // Fixbuchungen desselben Termins können auf zwei Geräten mit verschiedenen IDs entstanden sein.
+          const local = (await table.get(row.id)) ??
+            (t === 'transactions' && row.occurrenceKey ? await db.transactions.where('occurrenceKey').equals(row.occurrenceKey).first() : undefined);
           if (!local) {
             await table.add(row);
             added++;
           } else if (row.updatedAt > local.updatedAt) {
+            if (local.id !== row.id) await table.delete(local.id);
             await table.put(row);
             updated++;
           }
         }
       }
-    }
-    if (mode === 'replace' && f.data.settings.length > 0) {
-      await db.settings.clear();
-      await db.settings.bulkPut(f.data.settings as never[]);
-    }
-  });
+      if (mode === 'replace' && f.data.settings.length > 0) {
+        await db.settings.clear();
+        await db.settings.bulkPut(f.data.settings as never[]);
+      }
+    });
+  } catch (e) {
+    if (e instanceof BackupError) throw e;
+    throw new BackupError('Das Backup konnte nicht eingespielt werden, weil die Daten nicht zusammenpassen. Es wurde nichts verändert.');
+  }
   return { added, updated };
 }
 
@@ -109,15 +158,15 @@ export function transactionsToCSV(txs: Transaction[], accounts: Account[], categ
   return '﻿' + ['Datum;Art;Betrag;Konto;Kategorie;Notiz', ...rows].join('\r\n') + '\r\n';
 }
 
-/** Teilen-Menü (iPhone: „In Dateien sichern“), sonst normaler Download. */
-export async function shareOrDownload(content: string, filename: string, mime: string): Promise<void> {
+/** Teilen-Menü (iPhone: „In Dateien sichern“), sonst normaler Download. `false`, wenn abgebrochen. */
+export async function shareOrDownload(content: string, filename: string, mime: string): Promise<boolean> {
   const file = new File([content], filename, { type: mime });
   if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: filename });
-      return;
+      return true;
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
+      if ((e as Error).name === 'AbortError') return false;
     }
   }
   const url = URL.createObjectURL(file);
@@ -128,4 +177,5 @@ export async function shareOrDownload(content: string, filename: string, mime: s
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }

@@ -9,7 +9,7 @@ const mieteData: NewRecord<Recurring> = {
 };
 const miete: Recurring = { ...mieteData, id: 'r1', createdAt: 0, updatedAt: 0, deletedAt: null };
 
-test('occurrenceKey', () => expect(occurrenceKey('r1', '2026-11-01', null)).toBe('r1|2026-11-01|0'));
+test('occurrenceKey', () => expect(occurrenceKey('r1', '2026-11-01', null)).toBe('r1|2026-11-01|all'));
 
 test('holt verpasste Termine nach', () =>
   expect(planBookings([miete], new Set(), '2026-11-28').map((b) => b.date)).toEqual(['2026-09-01', '2026-10-01', '2026-11-01']));
@@ -18,13 +18,13 @@ test('Buchung trägt Fixposten-Felder', () => {
   const [b] = planBookings([miete], new Set(), '2026-09-01');
   expect(b).toMatchObject({
     amount: 95000, kind: 'expense', accountId: 'a1', categoryId: 'wohnen', note: 'Miete',
-    recurringId: 'r1', occurrenceDate: '2026-09-01', partIndex: null, occurrenceKey: 'r1|2026-09-01|0', toAccountId: null,
+    recurringId: 'r1', occurrenceDate: '2026-09-01', partIndex: null, occurrenceKey: 'r1|2026-09-01|all', toAccountId: null,
   });
 });
 
 test('überspringt vorhandene und ausgelassene', () => {
   const r = { ...miete, skippedDates: ['2026-10-01'] };
-  expect(planBookings([r], new Set(['r1|2026-09-01|0']), '2026-11-28').map((b) => b.date)).toEqual(['2026-11-01']);
+  expect(planBookings([r], new Set(['r1|2026-09-01|all']), '2026-11-28').map((b) => b.date)).toEqual(['2026-11-01']);
 });
 
 test('Enddatum und gelöschte Posten', () => {
@@ -83,4 +83,31 @@ test('gelöschte Fixbuchung wird nicht erneut gebucht', async () => {
   await repo.transactions.remove(first.id);
   await materializeRecurring('2026-11-28');
   expect(await repo.transactions.list()).toHaveLength(2);
+});
+
+test('Review C1: Teilposten mit eigener Kategorie an Index 0 kollidiert nicht mit dem Rest', () => {
+  const r = {
+    ...miete, startDate: '2026-11-01', parts: [
+      { name: 'Internet', amount: 3999, categoryId: 'abos' },
+      { name: 'Kalt', amount: 78000, categoryId: null },
+    ],
+  };
+  const b = planBookings([r], new Set(), '2026-11-28');
+  expect(b).toHaveLength(2);
+  expect(new Set(b.map((x) => x.occurrenceKey)).size).toBe(2);
+});
+
+test('Review C1: beide Buchungen landen in der Datenbank', async () => {
+  await repo.recurrings.add({ ...mieteData, startDate: '2026-11-01', parts: [
+    { name: 'Internet', amount: 3999, categoryId: 'abos' },
+    { name: 'Kalt', amount: 78000, categoryId: null },
+  ] });
+  expect(await materializeRecurring('2026-11-28')).toBe(2);
+  expect((await repo.transactions.list()).map((t) => t.amount).sort()).toEqual([3999, 78000]);
+});
+
+test('Review C3: bookedThrough verhindert Nachbuchen nach Bearbeitung', () => {
+  const r = { ...miete, startDate: '2026-01-17', bookedThrough: '2026-11-28' };
+  expect(planBookings([r], new Set(), '2026-11-28')).toEqual([]);
+  expect(planBookings([r], new Set(), '2026-12-17').map((b) => b.date)).toEqual(['2026-12-17']);
 });

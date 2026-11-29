@@ -95,7 +95,8 @@ export function RecurringForm({ initial, onDone }: { initial?: Recurring; onDone
     };
     let id: string;
     if (initial) {
-      await repo.recurrings.update(initial.id, data);
+      const bookedThrough = initial.bookedThrough && initial.bookedThrough > today ? initial.bookedThrough : today;
+      await repo.recurrings.update(initial.id, { ...data, bookedThrough });
       id = initial.id;
     } else {
       id = (await repo.recurrings.add({ ...data, skippedDates: [] })).id;
@@ -149,6 +150,11 @@ export function RecurringForm({ initial, onDone }: { initial?: Recurring; onDone
         <input type="checkbox" className="h-5 w-5 accent-brand-700" checked={autoBook} onChange={(e) => setAutoBook(e.target.checked)} />
         Am Fälligkeitstag automatisch buchen
       </label>
+      {initial && (
+        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          Änderungen gelten für Termine ab morgen. Bereits gebuchte Termine bleiben unverändert und können unter „Buchungen“ angepasst werden.
+        </p>
+      )}
       {pastCount > 0 && (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           Es werden {pastCount} vergangene {pastCount === 1 ? 'Termin' : 'Termine'} nachgebucht.

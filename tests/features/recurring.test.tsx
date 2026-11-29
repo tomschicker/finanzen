@@ -7,7 +7,7 @@ import RecurringDetail from '../../src/features/recurring/RecurringDetail';
 import RecurringPage from '../../src/features/recurring/RecurringPage';
 import { repo } from '../../src/data/repo';
 import { ensureSeeded } from '../../src/data/seed';
-import { addMonthsClamped, formatDateDE, todayISO } from '../../src/logic/dates';
+import { addDays, addMonthsClamped, formatDateDE, todayISO } from '../../src/logic/dates';
 import { nextCancellationDeadline } from '../../src/logic/contract';
 import { renderWithApp } from '../render';
 import { recurring } from '../fixtures';
@@ -118,4 +118,25 @@ test('Übersicht zeigt Gruppen und Summen', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Verträge & Fixkosten' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 2, name: 'Verträge' })).toBeInTheDocument();
   expect(n(screen.getByTestId('fixed-monthly').textContent)).toContain('29,99 €');
+});
+
+test('Review C3: Termin verschieben bucht Vergangenes nicht doppelt', async () => {
+  const { giro } = await seeded();
+  const start = addMonthsClamped(todayISO(), -3);
+  const r = await repo.recurrings.add({
+    name: 'Netflix', kind: 'expense', type: 'subscription', accountId: giro.id, categoryId: null, interval: 'monthly',
+    startDate: start, endDate: null, amount: 1399, parts: [], contract: null, autoBook: true, skippedDates: [],
+  });
+  const { materializeRecurring } = await import('../../src/logic/booking');
+  await materializeRecurring(todayISO());
+  const before = (await repo.transactions.list()).length;
+  renderWithApp(<RecurringForm initial={r} onDone={() => {}} />);
+  const user = userEvent.setup();
+  const startInput = screen.getByLabelText('Erster Termin');
+  await user.clear(startInput);
+  await user.type(startInput, addDays(start, 2));
+  expect(screen.getByText(/Bereits gebuchte Termine bleiben unverändert/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Speichern' }));
+  await waitFor(async () => expect((await repo.recurrings.get(r.id))?.startDate).toBe(addDays(start, 2)));
+  expect((await repo.transactions.list()).length).toBe(before);
 });

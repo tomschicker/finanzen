@@ -58,3 +58,11 @@ test('Leerzustand zeigt Einstieg', async () => {
   renderWithApp(<DashboardPage />);
   expect(await screen.findByText(/Leg los/)).toBeInTheDocument();
 });
+
+test('Review I6: Hinweis bei noch keinem vollständigen Monat', async () => {
+  await ensureSeeded();
+  const [giro] = await repo.accounts.list();
+  await repo.transactions.add({ date: todayISO(), amount: 4000, kind: 'expense', accountId: giro.id, toAccountId: null, categoryId: null, note: '', recurringId: null, occurrenceDate: null, partIndex: null });
+  renderWithApp(<DashboardPage />);
+  expect(await screen.findByText(/noch kein vollständiger Monat/)).toBeInTheDocument();
+});

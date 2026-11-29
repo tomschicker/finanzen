@@ -1,5 +1,5 @@
 import {
-  isFixed, rangeSummary, accountBalance, totalBalance, monthSummary, spendingByCategory, budgetForMonth, budgetStatus, cashflowByMonth, avgVariableExpense,
+  isFixed, hasFullMonthOfData, rangeSummary, accountBalance, totalBalance, monthSummary, spendingByCategory, budgetForMonth, budgetStatus, cashflowByMonth, avgVariableExpense,
 } from '../../src/logic/stats';
 import { tx, account, category, budget } from '../fixtures';
 
@@ -100,18 +100,22 @@ test('cashflowByMonth', () => {
   ]);
 });
 
-test('avgVariableExpense zählt nur vollständige Monate mit Daten', () => {
+test('Review I6: angebrochener erster Monat zählt nicht', () => {
   const txs2 = [
     tx({ date: '2026-10-05', amount: 60000 }),
     tx({ date: '2026-11-05', amount: 99999 }),
   ];
-  expect(avgVariableExpense(txs2, '2026-11-28', 3)).toBe(60000);
+  expect(avgVariableExpense(txs2, '2026-11-28', 3)).toBe(0);
+  expect(avgVariableExpense(txs2, '2026-12-03', 3)).toBe(99999);
+  expect(hasFullMonthOfData(txs2, '2026-11-28')).toBe(false);
+  expect(hasFullMonthOfData(txs2, '2026-12-03')).toBe(true);
+  expect(avgVariableExpense([tx({ date: '2026-10-01', amount: 60000 })], '2026-11-28', 3)).toBe(60000);
   expect(avgVariableExpense([], '2026-11-28', 3)).toBe(0);
 });
 
 test('avgVariableExpense über mehrere Monate', () => {
   const txs3 = [
-    tx({ date: '2026-08-05', amount: 30000 }),
+    tx({ date: '2026-08-01', amount: 30000 }),
     tx({ date: '2026-09-05', amount: 50000 }),
     tx({ date: '2026-10-05', amount: 70000 }),
     tx({ date: '2026-10-06', amount: 5000, recurringId: 'x' }),

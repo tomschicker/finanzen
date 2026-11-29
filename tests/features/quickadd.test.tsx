@@ -80,3 +80,19 @@ test('topCategories ignoriert automatisch gebuchte Fixposten', () => {
   const txs = [1, 2, 3].map((d) => tx({ date: `2026-11-0${d}`, amount: 1, categoryId: 'c', recurringId: 'abo' }));
   expect(topCategories(cats, txs, 'expense', '2026-11-28', 2).map((c) => c.id)).toEqual(['a', 'b']);
 });
+
+test('Review C2: Schnellerfassung nach Mitternacht nimmt das neue Datum', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date(2026, 10, 28, 23, 50));
+    await ensureSeeded();
+    renderWithApp(<QuickAdd open onClose={() => {}} />);
+    vi.setSystemTime(new Date(2026, 10, 29, 0, 30));
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Betrag'), '4');
+    await user.click(await screen.findByRole('button', { name: 'Lebensmittel' }));
+    await waitFor(async () => expect((await repo.transactions.list())[0]?.date).toBe('2026-11-29'));
+  } finally {
+    vi.useRealTimers();
+  }
+});

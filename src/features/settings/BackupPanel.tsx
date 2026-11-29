@@ -4,7 +4,7 @@ import { Card } from '../../ui/common';
 import { Sheet } from '../../ui/Sheet';
 import { btnPrimary, btnSecondary } from '../../ui/styles';
 import { repo, useSettings } from '../../data/repo';
-import { exportAll, importBackup, parseBackup, shareOrDownload, transactionsToCSV, BackupError, type BackupFile } from '../../logic/backup';
+import { exportAll, importBackup, markBackupDone, parseBackup, shareOrDownload, transactionsToCSV, BackupError, type BackupFile } from '../../logic/backup';
 import { todayISO } from '../../logic/dates';
 import { useToast } from '../shell/context';
 
@@ -21,7 +21,9 @@ export function BackupPanel() {
 
   const doExport = async () => {
     const file = await exportAll();
-    await shareOrDownload(JSON.stringify(file), `finanzen-backup-${todayISO()}.json`, 'application/json');
+    const done = await shareOrDownload(JSON.stringify(file), `finanzen-backup-${todayISO()}.json`, 'application/json');
+    if (!done) return;
+    await markBackupDone();
     toast({ message: 'Backup erstellt' });
   };
 

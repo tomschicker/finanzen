@@ -84,6 +84,8 @@ export interface Recurring extends Base {
   contract: ContractDetails | null;
   autoBook: boolean;
   skippedDates: ISODate[];
+  /** Termine bis einschließlich dieses Datums gelten als erledigt (wird beim Bearbeiten gesetzt). */
+  bookedThrough?: ISODate | null;
 }
 
 export interface Budget extends Base {
