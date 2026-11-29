@@ -14,6 +14,7 @@ import { InstallHint } from '../shell/InstallHint';
 import { BackupReminder } from '../shell/BackupReminder';
 import { useQuickAdd } from '../shell/context';
 import { upcoming } from './upcoming';
+import { Onboarding } from '../settings/Onboarding';
 
 export default function DashboardPage() {
   const accounts = useList('accounts');
@@ -77,7 +78,9 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {isEmpty && (
+      {!settings.onboardingDone && <Onboarding />}
+
+      {settings.onboardingDone && isEmpty && (
         <Card className="mb-4">
           <h2 className="mb-1 text-lg font-semibold">Leg los: Gehalt und Miete eintragen</h2>
           <p className="mb-3 text-sm text-slate-500">
