@@ -1,5 +1,5 @@
 import {
-  isFixed, accountBalance, totalBalance, monthSummary, spendingByCategory, budgetForMonth, budgetStatus, cashflowByMonth, avgVariableExpense,
+  isFixed, rangeSummary, accountBalance, totalBalance, monthSummary, spendingByCategory, budgetForMonth, budgetStatus, cashflowByMonth, avgVariableExpense,
 } from '../../src/logic/stats';
 import { tx, account, category, budget } from '../fixtures';
 
@@ -51,6 +51,17 @@ test('monthSummary trennt fix/variabel', () =>
   expect(monthSummary(txs, '2026-11')).toEqual({
     income: 300000, fixedIncome: 300000, fixedExpense: 97000, variableExpense: 12350, net: 300000 - 97000 - 12350,
   }));
+
+test('rangeSummary über mehrere Monate', () =>
+  expect(rangeSummary(txs, '2026-11-01', '2026-12-31')).toEqual({
+    income: 300000, fixedIncome: 300000, fixedExpense: 97000, variableExpense: 13350, net: 300000 - 97000 - 13350,
+  }));
+
+test('spendingByCategory nur variabel', () =>
+  expect(spendingByCategory(txs, cats, '2026-11-01', '2026-11-30', true, true)).toEqual([
+    { categoryId: 'leb', amount: 12000 },
+    { categoryId: 'cafe', amount: 350 },
+  ]));
 
 test('spendingByCategory mit und ohne Rollup', () => {
   expect(spendingByCategory(txs, cats, '2026-11-01', '2026-11-30', false)).toEqual([

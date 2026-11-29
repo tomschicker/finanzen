@@ -35,9 +35,14 @@ export interface MonthSummary {
 }
 
 export function monthSummary(txs: Transaction[], k: MonthKey): MonthSummary {
+  const { from, to } = monthRange(k);
+  return rangeSummary(txs, from, to);
+}
+
+export function rangeSummary(txs: Transaction[], from: ISODate, to: ISODate): MonthSummary {
   const s = { income: 0, fixedIncome: 0, fixedExpense: 0, variableExpense: 0, net: 0 };
   for (const t of txs) {
-    if (!alive(t) || monthKey(t.date) !== k || t.kind === 'transfer') continue;
+    if (!alive(t) || t.date < from || t.date > to || t.kind === 'transfer') continue;
     if (t.kind === 'income') {
       s.income += t.amount;
       if (isFixed(t)) s.fixedIncome += t.amount;
@@ -56,12 +61,12 @@ function parentOf(categories: Category[]): Map<string, string> {
 
 /** Ausgaben je Kategorie im Zeitraum, absteigend. `rollup` fasst Unterkategorien zusammen. */
 export function spendingByCategory(
-  txs: Transaction[], categories: Category[], from: ISODate, to: ISODate, rollup: boolean,
+  txs: Transaction[], categories: Category[], from: ISODate, to: ISODate, rollup: boolean, variableOnly = false,
 ): { categoryId: string | null; amount: Cents }[] {
   const parents = parentOf(categories);
   const sums = new Map<string | null, Cents>();
   for (const t of txs) {
-    if (!alive(t) || t.kind !== 'expense' || t.date < from || t.date > to) continue;
+    if (!alive(t) || t.kind !== 'expense' || t.date < from || t.date > to || (variableOnly && isFixed(t))) continue;
     const id = rollup && t.categoryId ? parents.get(t.categoryId) ?? t.categoryId : t.categoryId;
     sums.set(id, (sums.get(id) ?? 0) + t.amount);
   }
