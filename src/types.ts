@@ -14,13 +14,17 @@ export interface Base {
 
 export type Kind = 'income' | 'expense';
 
-export type AccountType = 'checking' | 'cash' | 'savings' | 'credit' | 'other';
+export type AccountType = 'checking' | 'cash' | 'savings' | 'credit' | 'broker' | 'other';
+/** Wo ein Konto mitzählt: Alltag = verfügbar + Auswertungen; Sparen/Investieren = nur Vermögen; Geschäftlich = getrennt. */
+export type AccountRole = 'everyday' | 'savings' | 'investment' | 'business';
 export interface Account extends Base {
   name: string;
   type: AccountType;
   openingBalance: Cents;
   openingDate: ISODate;
   archived: boolean;
+  /** fehlt bei alten Konten → siehe accountRole() */
+  role?: AccountRole;
 }
 
 export interface Category extends Base {

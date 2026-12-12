@@ -10,6 +10,7 @@ import { addMonthsKey, formatMonthDE, monthKey, todayISO } from '../../logic/dat
 import { formatEUR, parseAmount } from '../../logic/money';
 import { budgetForMonth, budgetStatus, monthSummary } from '../../logic/stats';
 import { setBudget } from './setBudget';
+import { personalTxs } from '../../logic/accounts';
 import { centsToInput } from '../transactions/TransactionForm';
 import type { Budget, Category, MonthKey } from '../../types';
 
@@ -52,7 +53,8 @@ export default function BudgetPage() {
   const [month, setMonth] = useState(monthKey(todayISO()));
   const [editing, setEditing] = useState(false);
   const budgets = useList('budgets');
-  const txs = useList('transactions') ?? [];
+  const accounts = useList('accounts') ?? [];
+  const txs = personalTxs(useList('transactions') ?? [], accounts);
   const categories = useList('categories') ?? [];
 
   const lines = budgetStatus(budgets ?? [], txs, categories, month).sort((a, b) => b.ratio - a.ratio);

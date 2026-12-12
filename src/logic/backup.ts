@@ -49,7 +49,8 @@ const BASE_CHECK = (r: Row) =>
   isStr(r.id) && isNum(r.createdAt) && isNum(r.updatedAt) && (r.deletedAt === null || isNum(r.deletedAt));
 
 const TABLE_CHECK: Record<TableName, (r: Row) => boolean> = {
-  accounts: (r) => isStr(r.name) && isInt(r.openingBalance) && isDate(r.openingDate) && typeof r.archived === 'boolean',
+  accounts: (r) => isStr(r.name) && isInt(r.openingBalance) && isDate(r.openingDate) && typeof r.archived === 'boolean' &&
+    (r.role === undefined || oneOf('everyday', 'savings', 'investment', 'business')(r.role)),
   categories: (r) => isStr(r.name) && oneOf('income', 'expense')(r.kind) && isStr(r.icon) && isStr(r.color) && isNum(r.sortOrder),
   transactions: (r) =>
     isDate(r.date) && isInt(r.amount) && (r.amount as number) > 0 && oneOf('income', 'expense', 'transfer')(r.kind) &&

@@ -10,6 +10,7 @@ import { forecast, type WhatIf } from '../../logic/forecast';
 import { monthlyEquivalent } from '../../logic/recurrence';
 import { AXIS, GRID, euroTick, tooltipStyle } from '../analysis/charts';
 import { Investments } from './Investments';
+import { personalRecurrings } from '../../logic/accounts';
 
 const HORIZONS = [
   { months: 12, label: '1 Jahr' },
@@ -49,7 +50,7 @@ export default function PlanningPage() {
   const last = base.length - 1;
   const diff = active ? scenario[last].balance - base[last].balance : 0;
   const horizonLabel = HORIZONS.find((h) => h.months === months)!.label;
-  const expenseFixed = recurrings.filter((r) => r.kind === 'expense').sort((a, b) => monthlyEquivalent(b) - monthlyEquivalent(a));
+  const expenseFixed = personalRecurrings(recurrings, accounts).filter((r) => r.kind === 'expense').sort((a, b) => monthlyEquivalent(b) - monthlyEquivalent(a));
   const toggle = (id: string) =>
     setW((s) => ({ ...s, removedRecurringIds: s.removedRecurringIds.includes(id) ? s.removedRecurringIds.filter((x) => x !== id) : [...s.removedRecurringIds, id] }));
 

@@ -10,6 +10,7 @@ import { formatDateDE, todayISO } from '../../logic/dates';
 import { INTERVAL_LABEL, monthlyEquivalent, recurringTotal } from '../../logic/recurrence';
 import { isCancellationSoon, nextCancellationDeadline } from '../../logic/contract';
 import { groupRecurring } from './groupRecurring';
+import { recurringsOnRoles } from '../../logic/accounts';
 import { RecurringForm } from './RecurringForm';
 
 export default function RecurringPage() {
@@ -19,7 +20,21 @@ export default function RecurringPage() {
   const navigate = useNavigate();
   const today = todayISO();
 
-  const groups = groupRecurring(recurrings ?? []);
+  const accountsLoaded = useList('accounts');
+  if (!accountsLoaded) return null;
+  const accounts = accountsLoaded;
+  const live = (recurrings ?? []).filter((r) => r.deletedAt === null);
+  const business = recurringsOnRoles(live, accounts, ['business']);
+  // Private Fixkosten ohne Geschäftskonto; das bekommt eine eigene Gruppe außerhalb der Summen.
+  const groups = groupRecurring(live.filter((r) => !business.includes(r)));
+  const shownGroups = business.length > 0
+    ? [...groups, {
+        title: 'Geschäftlich',
+        items: [...business].sort((a, b) => monthlyEquivalent(b) - monthlyEquivalent(a)),
+        monthly: business.reduce((s, r) => s + (r.kind === 'expense' ? monthlyEquivalent(r) : 0), 0),
+        yearly: 0,
+      }]
+    : groups;
   const expenseGroups = groups.filter((g) => g.title !== 'Einnahmen');
   const fixedMonthly = expenseGroups.reduce((s, g) => s + g.monthly, 0);
   const fixedYearly = expenseGroups.reduce((s, g) => s + g.yearly, 0);
@@ -52,7 +67,7 @@ export default function RecurringPage() {
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {groups.map((g) => (
+        {shownGroups.map((g) => (
           <section key={g.title}>
             <div className="mb-1 flex items-baseline justify-between px-1">
               <h2 className="font-semibold">{g.title}</h2>

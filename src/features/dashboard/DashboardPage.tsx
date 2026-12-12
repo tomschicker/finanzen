@@ -15,6 +15,8 @@ import { BackupReminder } from '../shell/BackupReminder';
 import { useQuickAdd } from '../shell/context';
 import { upcoming } from './upcoming';
 import { Onboarding } from '../settings/Onboarding';
+import { AccountsCard } from '../accounts/AccountsCard';
+import { accountsWithRole, personalTxs } from '../../logic/accounts';
 
 export default function DashboardPage() {
   const accounts = useList('accounts');
@@ -32,9 +34,11 @@ export default function DashboardPage() {
   const k = monthKey(today);
   const input = { accounts, txs, recurrings, budgets, categories, investments, today, avgMonths: settings.forecastAvgMonths };
   const available = availableUntilMonthEnd(input);
-  const balance = totalBalance(accounts, txs, today);
-  const summary = monthSummary(txs, k);
-  const topBudgets = budgetStatus(budgets, txs, categories, k).sort((a, b) => b.ratio - a.ratio).slice(0, 4);
+  const everyday = accountsWithRole(accounts, ['everyday']);
+  const ptxs = personalTxs(txs, accounts);
+  const balance = totalBalance(everyday, txs, today);
+  const summary = monthSummary(ptxs, k);
+  const topBudgets = budgetStatus(budgets, ptxs, categories, k).sort((a, b) => b.ratio - a.ratio).slice(0, 4);
   const next = upcoming(recurrings, today, 14).slice(0, 6);
   const cancellations = recurrings
     .map((r) => ({ r, dl: r.contract ? nextCancellationDeadline(r.contract, today) : null }))
@@ -42,7 +46,7 @@ export default function DashboardPage() {
   const cat = new Map(categories.map((c) => [c.id, c]));
   const series = Array.from({ length: 31 }, (_, i) => {
     const d = addDays(today, (i - 30) * 3);
-    return { date: d, balance: totalBalance(accounts, txs, d) / 100 };
+    return { date: d, balance: totalBalance(everyday, txs, d) / 100 };
   });
   const isEmpty = txs.length === 0 && recurrings.length === 0;
 
@@ -56,11 +60,11 @@ export default function DashboardPage() {
       <section className="mb-4 mt-1 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 to-brand-800 p-5 text-white shadow-lg shadow-brand-800/20" data-testid="available">
         <p className="text-sm text-brand-100">Verfügbar bis Monatsende</p>
         <p className={`tabular text-4xl font-bold tracking-tight ${available < 0 ? 'text-red-200' : ''}`}>{formatEUR(available)}</p>
-        {txs.length > 0 && !hasFullMonthOfData(txs, today) && (
+        {ptxs.length > 0 && !hasFullMonthOfData(ptxs, today) && (
           <p className="mt-1 text-xs text-brand-100">Schätzung – es ist noch kein vollständiger Monat erfasst, die Prognose wird mit der Zeit genauer.</p>
         )}
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-brand-100">
-          <span>Kontostand <strong className="tabular text-white">{formatEUR(balance)}</strong></span>
+          <span>{everyday.length < accounts.filter((a) => !a.archived).length ? 'Alltagskonten' : 'Kontostand'} <strong className="tabular text-white">{formatEUR(balance)}</strong></span>
           <span>Ein <strong className="tabular text-white">{formatEUR(summary.income)}</strong></span>
           <span>Aus <strong className="tabular text-white">{formatEUR(summary.fixedExpense + summary.variableExpense)}</strong></span>
         </div>
@@ -96,6 +100,8 @@ export default function DashboardPage() {
           </div>
         </Card>
       )}
+
+      {settings.onboardingDone && <AccountsCard accounts={accounts} txs={txs} investments={investments} today={today} />}
 
       {cancellations.length > 0 && (
         <div className="mb-4 grid gap-2">

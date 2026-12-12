@@ -6,6 +6,7 @@ import { useList } from '../../data/repo';
 import { addMonthsKey, formatMonthShortDE, monthKey, monthRange, todayISO } from '../../logic/dates';
 import { cashflowByMonth, rangeSummary, spendingByCategory } from '../../logic/stats';
 import { formatEUR } from '../../logic/money';
+import { personalTxs } from '../../logic/accounts';
 import { PeriodPicker, periodFor, type Period } from './PeriodPicker';
 import { waterfallSteps } from './waterfall';
 import { CashflowWaterfall, CategoryDonut, CategoryTrend, IncomeExpenseBars } from './charts';
@@ -14,10 +15,13 @@ export default function AnalysisPage() {
   const today = todayISO();
   const [period, setPeriod] = useState<Period>(periodFor('month', today));
   const [trendCat, setTrendCat] = useState<string | null>(null);
-  const txs = useList('transactions');
+  const allTxs = useList('transactions');
+  const accounts = useList('accounts');
   const categories = useList('categories') ?? [];
 
-  if (!txs) return null;
+  if (!allTxs || !accounts) return null;
+  // Private Auswertung: nur Alltagskonten (Spar-, Investment- und Geschäftskonten getrennt).
+  const txs = personalTxs(allTxs, accounts);
 
   const summary = rangeSummary(txs, period.from, period.to);
   const expenses = summary.fixedExpense + summary.variableExpense;

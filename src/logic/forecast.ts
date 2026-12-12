@@ -2,6 +2,7 @@ import { addDays, addMonthsKey, daysInMonth, diffDays, monthKey, monthRange } fr
 import { occurrencesBetween, recurringTotal } from './recurrence';
 import { avgVariableExpense, budgetStatus, hasFullMonthOfData, totalBalance } from './stats';
 import { projectInvestment } from './invest';
+import { accountsWithRole, personalRecurrings, personalTxs, recurringsOnRoles } from './accounts';
 import type { Account, Budget, Category, Cents, ISODate, Investment, MonthKey, Recurring, Transaction } from '../types';
 
 export interface ForecastInput {
@@ -39,19 +40,37 @@ function fixedNet(recurrings: Recurring[], from: ISODate, to: ISODate, removed: 
   return sum;
 }
 
+/** Nur Alltagskonten zählen als „verfügbar“; Geschäftskonten nirgends; Spar-/Investmentkonten nur zum Vermögen. */
+function scope(i: ForecastInput) {
+  return {
+    everyday: accountsWithRole(i.accounts, ['everyday']),
+    wealth: accountsWithRole(i.accounts, ['savings', 'investment']),
+    txs: personalTxs(i.txs, i.accounts),
+    recurrings: personalRecurrings(i.recurrings, i.accounts),
+    wealthRecurrings: recurringsOnRoles(i.recurrings, i.accounts, ['savings', 'investment']),
+  };
+}
+
+function pendingThisMonth(rs: Recurring[], today: ISODate, removed: string[]): Cents {
+  const { to } = monthRange(monthKey(today));
+  return to > today ? fixedNet(rs, addDays(today, 1), to, removed) : 0;
+}
+
 function balanceAtMonthEnd(i: ForecastInput, removed: string[]): Cents {
+  const s = scope(i);
   const k = monthKey(i.today);
   const { to } = monthRange(k);
-  const balance = totalBalance(i.accounts, i.txs, i.today);
-  const pendingFixed = to > i.today ? fixedNet(i.recurrings, addDays(i.today, 1), to, removed) : 0;
+  // Kontostände brauchen alle Buchungen (Umbuchungen aufs Sparkonto mindern das Alltagskonto).
+  const balance = totalBalance(s.everyday, i.txs, i.today);
+  const pendingFixed = pendingThisMonth(s.recurrings, i.today, removed);
   const restDays = diffDays(i.today, to);
-  const avg = avgVariableExpense(i.txs, i.today, i.avgMonths);
+  const avg = avgVariableExpense(s.txs, i.today, i.avgMonths);
   const byAvg = (avg * restDays) / daysInMonth(k);
-  const byBudget = budgetStatus(i.budgets, i.txs, i.categories, k).reduce((s, b) => s + Math.max(0, b.budget - b.spent), 0);
+  const byBudget = budgetStatus(i.budgets, s.txs, i.categories, k).reduce((sum, b) => sum + Math.max(0, b.budget - b.spent), 0);
   return Math.round(balance + pendingFixed - Math.max(byAvg, byBudget));
 }
 
-/** Erwarteter Kontostand (alle aktiven Konten) am Ende des aktuellen Monats. */
+/** Erwarteter Stand der Alltagskonten am Ende des aktuellen Monats. */
 export function availableUntilMonthEnd(i: ForecastInput): Cents {
   return balanceAtMonthEnd(i, []);
 }
@@ -61,8 +80,9 @@ export function forecast(i: ForecastInput, months: number, w?: WhatIf): Forecast
   const removed = w?.removedRecurringIds ?? [];
   const incomeDelta = w?.incomeDeltaMonthly ?? 0;
   const contribDelta = w?.contributionDeltaMonthly ?? 0;
-  const enough = hasFullMonthOfData(i.txs, i.today);
-  const avg = avgVariableExpense(i.txs, i.today, i.avgMonths);
+  const s = scope(i);
+  const enough = hasFullMonthOfData(s.txs, i.today);
+  const avg = avgVariableExpense(s.txs, i.today, i.avgMonths);
   const invs = i.investments.filter((x) => x.deletedAt === null);
 
   const projections = invs.map((inv) => projectInvestment(inv, months, 'expected'));
@@ -75,15 +95,17 @@ export function forecast(i: ForecastInput, months: number, w?: WhatIf): Forecast
 
   const startK = monthKey(i.today);
   let balance = balanceAtMonthEnd(i, removed);
+  let wealth = totalBalance(s.wealth, i.txs, i.today) + pendingThisMonth(s.wealthRecurrings, i.today, removed);
   const out: ForecastPoint[] = [];
   for (let n = 0; n < months; n++) {
     const k = addMonthsKey(startK, n);
     if (n > 0) {
       const { from, to } = monthRange(k);
-      balance += fixedNet(i.recurrings, from, to, removed) + incomeDelta - avg - contribDelta;
+      balance += fixedNet(s.recurrings, from, to, removed) + incomeDelta - avg - contribDelta;
+      wealth += fixedNet(s.wealthRecurrings, from, to, removed);
     }
-    const invValue = projections.reduce((s, p) => s + p[n].value, 0) + extraPot[n].value;
-    out.push({ month: k, balance, netWorth: balance + invValue, hasEnoughData: enough });
+    const invValue = projections.reduce((sum, p) => sum + p[n].value, 0) + extraPot[n].value;
+    out.push({ month: k, balance, netWorth: balance + wealth + invValue, hasEnoughData: enough });
   }
   return out;
 }
