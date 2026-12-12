@@ -16,7 +16,7 @@ npm run build      # Produktions-Build nach dist/
 
 ## Aufs iPhone installieren
 
-1. Die veröffentlichte Adresse (`https://<github-name>.github.io/finanzen/`) in **Safari** öffnen.
+1. Die veröffentlichte Adresse (**https://tomschicker.github.io/finanzen/**) in **Safari** öffnen.
 2. Auf **Teilen** tippen, dann **„Zum Home-Bildschirm“**.
 3. Die App ab jetzt nur noch über das neue Symbol öffnen.
 
