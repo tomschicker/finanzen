@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, ChevronDown, LayoutGrid, X } from 'lucide-react';
-import { prepareFile } from '../../logic/image';
+import { Camera, Check, ChevronDown, LayoutGrid, Loader2, ScanText, X } from 'lucide-react';
+import { prepareFile, type PreparedFile } from '../../logic/image';
+import { recognizeText } from '../../logic/ocr';
+import { parseReceipt, type ReceiptGuess } from '../../logic/receipt';
+import { centsToInput } from '../transactions/TransactionForm';
 import { addDocument } from '../../data/documents';
 import { defaultDocName } from '../../logic/documents';
 import { Sheet } from '../../ui/Sheet';
@@ -10,10 +13,12 @@ import { Field } from '../../ui/common';
 import { input, segment, segmentWrap } from '../../ui/styles';
 import { repo, useList, useSettings } from '../../data/repo';
 import { formatEUR, parseAmount } from '../../logic/money';
-import { todayISO } from '../../logic/dates';
+import { formatDateDE, todayISO } from '../../logic/dates';
 import { useToast } from '../shell/context';
 import { topCategories } from './topCategories';
 import type { Category, Kind } from '../../types';
+
+type Scan = { state: 'idle' } | { state: 'reading'; progress: number } | { state: 'done'; guess: ReceiptGuess } | { state: 'failed' };
 
 /** Schnellerfassung: Betrag tippen, Kategorie tippen, fertig. */
 export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -35,6 +40,58 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState<File | null>(null);
   const receiptInput = useRef<HTMLInputElement>(null);
+  const [prepared, setPrepared] = useState<PreparedFile | null>(null);
+  const [scan, setScan] = useState<Scan>({ state: 'idle' });
+  // Zählt hoch, wenn ein Beleg ersetzt oder entfernt wird, damit späte OCR-Ergebnisse ignoriert werden.
+  const scanToken = useRef(0);
+
+  const clearReceipt = () => {
+    scanToken.current++;
+    setReceipt(null);
+    setPrepared(null);
+    setScan({ state: 'idle' });
+  };
+
+  /** Beleg aufbereiten und auslesen; erkannte Werte nur übernehmen, wo noch nichts eingetragen ist. */
+  const onReceipt = async (f: File) => {
+    const token = ++scanToken.current;
+    const current = () => token === scanToken.current;
+    setReceipt(f);
+    setPrepared(null);
+    setScan({ state: 'reading', progress: 0 });
+    let p: PreparedFile;
+    try {
+      p = await prepareFile(f, { documentMode: true });
+    } catch {
+      if (current()) setScan({ state: 'failed' });
+      return;
+    }
+    if (!current()) return;
+    setPrepared(p);
+    if (p.mime === 'application/pdf') {
+      setScan({ state: 'idle' });
+      return;
+    }
+    try {
+      const text = await recognizeText(new Blob([p.data], { type: p.mime }), (progress) => {
+        if (current()) setScan({ state: 'reading', progress });
+      });
+      if (!current()) return;
+      const guess = parseReceipt(text, todayISO());
+      if (guess.amount) setAmount((a) => (a.trim() ? a : centsToInput(guess.amount!)));
+      if (guess.date && guess.date !== todayISO()) {
+        setDate(guess.date);
+        setShowDetails(true);
+      }
+      if (guess.merchant) {
+        setNote((n) => (n.trim() ? n : guess.merchant!));
+        setShowDetails(true);
+      }
+      setScan({ state: 'done', guess });
+    } catch {
+      if (current()) setScan({ state: 'failed' });
+    }
+  };
 
   // Beim Öffnen das angezeigte Datum auf heute setzen, falls der Nutzer es nicht geändert hat.
   useEffect(() => {
@@ -57,7 +114,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   }, [categories, txs, kind, showAll]);
 
   const reset = () => {
-    setReceipt(null);
+    clearReceipt();
     setAmount('');
     setNote('');
     const today = todayISO();
@@ -79,7 +136,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
       let receiptFailed = false;
       if (receipt) {
         try {
-          const p = await prepareFile(receipt, { documentMode: true });
+          const p = prepared ?? (await prepareFile(receipt, { documentMode: true }));
           await addDocument({
             name: defaultDocName('receipt', t.date), kind: 'receipt', date: t.date, mime: p.mime, size: p.data.byteLength,
             thumb: p.thumb, transactionId: t.id, recurringId: null, note: '',
@@ -142,7 +199,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
         {receipt ? (
           <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
             <Check size={16} /> Beleg bereit
-            <button type="button" onClick={() => setReceipt(null)} aria-label="Beleg entfernen" className="ml-1"><X size={16} /></button>
+            <button type="button" onClick={clearReceipt} aria-label="Beleg entfernen" className="ml-1"><X size={16} /></button>
           </span>
         ) : (
           <button type="button" onClick={() => receiptInput.current?.click()} className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-100 dark:hover:bg-slate-800">
@@ -150,8 +207,30 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
           </button>
         )}
         <input ref={receiptInput} type="file" accept="image/*,application/pdf" capture="environment" className="hidden" aria-label="Beleg fotografieren"
-          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setReceipt(f); }} />
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onReceipt(f); }} />
       </div>
+      {receipt && scan.state !== 'idle' && (
+        <p data-testid="scan-status"
+          className={`mt-1 flex items-center justify-center gap-1.5 text-center text-xs ${scan.state === 'done' && scan.guess.amount ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500'}`}>
+          {scan.state === 'reading' && (
+            <>
+              <Loader2 size={14} className="animate-spin" />
+              {scan.progress > 0
+                ? `Beleg wird gelesen … ${Math.round(scan.progress * 100)} %`
+                : 'Beleg wird gelesen … (beim ersten Mal wird die Texterkennung geladen, ca. 5 MB)'}
+            </>
+          )}
+          {scan.state === 'done' && scan.guess.amount && (
+            <>
+              <ScanText size={14} />
+              {`Erkannt: ${formatEUR(scan.guess.amount)}${scan.guess.merchant ? ` · ${scan.guess.merchant}` : ''}${
+                scan.guess.date && scan.guess.date !== todayISO() ? ` · ${formatDateDE(scan.guess.date)}` : ''}, bitte prüfen`}
+            </>
+          )}
+          {scan.state === 'done' && !scan.guess.amount && 'Kein Betrag erkannt, bitte eintippen.'}
+          {scan.state === 'failed' && 'Der Beleg konnte nicht gelesen werden. Bitte Betrag eintippen.'}
+        </p>
+      )}
 
       <button type="button" onClick={() => setShowDetails((v) => !v)} className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-1 text-sm text-slate-500">
         Details (Datum, Konto, Notiz) <ChevronDown size={16} className={showDetails ? 'rotate-180' : ''} />

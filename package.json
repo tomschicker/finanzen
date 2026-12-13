@@ -4,13 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-ocr.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-ocr.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tesseract.js-data/deu": "^1.0.0",
     "date-fns": "^3.6.0",
     "dexie": "^4.0.10",
     "dexie-react-hooks": "^1.1.7",
@@ -18,7 +21,8 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-router-dom": "^6.28.0",
-    "recharts": "^2.13.3"
+    "recharts": "^2.13.3",
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.0",
