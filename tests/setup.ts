@@ -23,6 +23,12 @@ if (!('ResizeObserver' in window)) {
   };
 }
 
+// jsdom kennt keine Object-URLs.
+if (!URL.createObjectURL) {
+  URL.createObjectURL = () => 'blob:test';
+  URL.revokeObjectURL = () => {};
+}
+
 beforeEach(async () => {
   db.close();
   await db.delete();

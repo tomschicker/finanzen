@@ -122,7 +122,27 @@ export interface Settings {
   persistGranted: boolean | null;
 }
 
-export type TableName = 'accounts' | 'categories' | 'transactions' | 'recurrings' | 'budgets' | 'investments';
+export type DocumentKind = 'receipt' | 'invoice' | 'contract' | 'warranty' | 'other';
+/** Beleg/Dokument (nur Metadaten; die Datei liegt getrennt in documentFiles). */
+export interface DocumentMeta extends Base {
+  name: string;
+  kind: DocumentKind;
+  date: ISODate;
+  mime: string;
+  /** Größe der gespeicherten Datei in Bytes */
+  size: number;
+  /** kleines Vorschaubild als data-URL, bei PDFs null */
+  thumb: string | null;
+  transactionId: string | null;
+  recurringId: string | null;
+  note: string;
+}
+export interface DocumentFile {
+  id: string;
+  data: ArrayBuffer;
+}
+
+export type TableName = 'accounts' | 'categories' | 'transactions' | 'recurrings' | 'budgets' | 'investments' | 'documents';
 export interface TableTypes {
   accounts: Account;
   categories: Category;
@@ -130,6 +150,7 @@ export interface TableTypes {
   recurrings: Recurring;
   budgets: Budget;
   investments: Investment;
+  documents: DocumentMeta;
 }
 /** Eingabedaten für `add` – ohne Base-Felder. */
 export type NewRecord<T> = Omit<T, keyof Base>;

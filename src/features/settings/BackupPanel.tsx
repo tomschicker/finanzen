@@ -9,7 +9,7 @@ import { todayISO } from '../../logic/dates';
 import { useToast } from '../shell/context';
 
 const TABLE_LABEL: Record<string, string> = {
-  accounts: 'Konten', categories: 'Kategorien', transactions: 'Buchungen', recurrings: 'Fixposten', budgets: 'Budgets', investments: 'Anlagen',
+  accounts: 'Konten', categories: 'Kategorien', transactions: 'Buchungen', recurrings: 'Fixposten', budgets: 'Budgets', investments: 'Anlagen', documents: 'Dokumente',
 };
 
 export function BackupPanel() {

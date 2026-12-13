@@ -13,6 +13,7 @@ import { isCancellationSoon, nextCancellationDeadline } from '../../logic/contra
 import { skipOccurrence } from '../../logic/booking';
 import { INSURANCE_LABEL, TYPE_LABEL } from './groupRecurring';
 import { RecurringForm } from './RecurringForm';
+import { AttachmentList } from '../documents/AttachmentList';
 import type { ISODate, Recurring } from '../../types';
 
 function upcomingDates(r: Recurring, from: ISODate, n: number): ISODate[] {
@@ -145,6 +146,10 @@ export default function RecurringDetail() {
             {r.contract.note && <p className="mt-2 whitespace-pre-wrap text-sm">{r.contract.note}</p>}
           </Card>
         )}
+
+        <Card title="Dokumente" className="md:col-span-2">
+          <AttachmentList recurringId={r.id} defaultKind={r.type === 'insurance' || r.type === 'contract' || r.type === 'subscription' ? 'contract' : 'invoice'} label="Dokument hinzufügen" />
+        </Card>
 
         <Card title="Buchungen" className="md:col-span-2">
           {history.length === 0 ? <p className="text-sm text-slate-500">Noch keine Buchungen.</p> : (

@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import {
-  FileText, LayoutDashboard, List, Menu, PieChart, Plus, Settings, TrendingUp, Wallet, type LucideIcon,
+  FileText, FolderOpen, LayoutDashboard, List, Menu, PieChart, Plus, Settings, TrendingUp, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { useQuickAdd } from './context';
 import { QuickAdd } from '../quickadd/QuickAdd';
@@ -18,6 +18,7 @@ export const NAV: NavItem[] = [
   { to: '/budget', label: 'Budget', icon: Wallet },
   { to: '/auswertung', label: 'Auswertung', icon: PieChart },
   { to: '/planung', label: 'Planung', icon: TrendingUp },
+  { to: '/dokumente', label: 'Dokumente', icon: FolderOpen },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
 ];
 

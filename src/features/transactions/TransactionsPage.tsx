@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Plus, Receipt, Repeat, Search } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Paperclip, Plus, Receipt, Repeat, Search } from 'lucide-react';
 import { EmptyState, Money, PageHeader } from '../../ui/common';
 import { CategoryIcon } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
@@ -15,6 +15,7 @@ export default function TransactionsPage() {
   const txs = useList('transactions');
   const categories = useList('categories') ?? [];
   const accounts = useList('accounts') ?? [];
+  const docs = useList('documents');
 
   const [month, setMonth] = useState<string | null>(monthKey(todayISO()));
   const [text, setText] = useState('');
@@ -40,6 +41,7 @@ export default function TransactionsPage() {
 
   const cat = new Map(categories.map((c) => [c.id, c]));
   const acc = new Map(accounts.map((a) => [a.id, a]));
+  const withDocs = new Set((docs ?? []).map((d) => d.transactionId).filter(Boolean));
   const sumIn = list.filter((t) => t.kind === 'income').reduce((s, t) => s + t.amount, 0);
   const sumOut = list.filter((t) => t.kind === 'expense').reduce((s, t) => s + t.amount, 0);
 
@@ -120,6 +122,7 @@ export default function TransactionsPage() {
                           <span className="flex items-center gap-1 truncate font-medium">
                             {title}
                             {t.recurringId && <Repeat size={13} className="shrink-0 text-slate-400" aria-label="Fixposten" />}
+                            {withDocs.has(t.id) && <Paperclip size={13} className="shrink-0 text-slate-400" aria-label="Mit Beleg" />}
                           </span>
                           {sub && <span className="block truncate text-xs text-slate-500">{sub}</span>}
                         </span>

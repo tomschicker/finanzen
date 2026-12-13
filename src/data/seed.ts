@@ -158,8 +158,8 @@ export const CONFIRM_WORD = 'LÖSCHEN';
 /** Löscht alle Daten (nach Eingabe des Bestätigungsworts) und legt die Grunddaten neu an. */
 export async function clearAllData(confirmText: string): Promise<boolean> {
   if (confirmText.trim() !== CONFIRM_WORD) return false;
-  await db.transaction('rw', [db.accounts, db.categories, db.transactions, db.recurrings, db.budgets, db.investments, db.settings], async () => {
-    await Promise.all([db.accounts, db.categories, db.transactions, db.recurrings, db.budgets, db.investments, db.settings].map((t) => t.clear()));
+  await db.transaction('rw', [db.accounts, db.categories, db.transactions, db.recurrings, db.budgets, db.investments, db.settings, db.documents, db.documentFiles], async () => {
+    await Promise.all([db.accounts, db.categories, db.transactions, db.recurrings, db.budgets, db.investments, db.settings, db.documents, db.documentFiles].map((t) => t.clear()));
   });
   await ensureSeeded();
   return true;

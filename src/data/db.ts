@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Account, Budget, Category, Investment, Recurring, Settings, Transaction } from '../types';
+import type { Account, Budget, Category, DocumentFile, DocumentMeta, Investment, Recurring, Settings, Transaction } from '../types';
 
 export class FinanzenDB extends Dexie {
   accounts!: Table<Account, string>;
@@ -9,6 +9,8 @@ export class FinanzenDB extends Dexie {
   budgets!: Table<Budget, string>;
   investments!: Table<Investment, string>;
   settings!: Table<Settings, string>;
+  documents!: Table<DocumentMeta, string>;
+  documentFiles!: Table<DocumentFile, string>;
 
   constructor() {
     super('finanzen');
@@ -20,6 +22,11 @@ export class FinanzenDB extends Dexie {
       budgets: 'id, categoryId',
       investments: 'id',
       settings: 'id',
+    });
+    // Version 2: Belege und Dokumente (Metadaten und Dateien getrennt, damit Listen schnell bleiben).
+    this.version(2).stores({
+      documents: 'id, transactionId, recurringId, date',
+      documentFiles: 'id',
     });
   }
 }

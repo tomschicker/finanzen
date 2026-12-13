@@ -8,6 +8,7 @@ import { btnDanger, btnPrimary, input, segment, segmentWrap } from '../../ui/sty
 import { repo, useList, useSettings } from '../../data/repo';
 import { parseAmount } from '../../logic/money';
 import { todayISO } from '../../logic/dates';
+import { AttachmentList } from '../documents/AttachmentList';
 import type { Kind, Transaction } from '../../types';
 
 type TxKind = Kind | 'transfer';
@@ -96,6 +97,14 @@ export function TransactionForm({ initial, onDone }: { initial?: Transaction; on
         )}
       </div>
       <Field label="Notiz"><input className={input} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Notiz" placeholder="optional" /></Field>
+      {initial ? (
+        <div>
+          <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Belege</span>
+          <AttachmentList transactionId={initial.id} />
+        </div>
+      ) : (
+        <p className="text-xs text-slate-500">Einen Beleg kannst du nach dem Speichern anhängen oder direkt in der Schnellerfassung fotografieren.</p>
+      )}
       {error && <p className="text-sm font-medium text-red-600" role="alert">{error}</p>}
       <div className="mt-1 flex gap-2">
         {initial && <button type="button" className={btnDanger} onClick={remove}>Löschen</button>}

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, LayoutGrid } from 'lucide-react';
+import { Camera, Check, ChevronDown, LayoutGrid, X } from 'lucide-react';
+import { prepareFile } from '../../logic/image';
+import { addDocument } from '../../data/documents';
+import { defaultDocName } from '../../logic/documents';
 import { Sheet } from '../../ui/Sheet';
 import { AmountInput } from '../../ui/AmountInput';
 import { CategoryIcon } from '../../ui/icons';
@@ -30,6 +33,8 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   const [accountId, setAccountId] = useState<string>('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const receiptInput = useRef<HTMLInputElement>(null);
 
   // Beim Öffnen das angezeigte Datum auf heute setzen, falls der Nutzer es nicht geändert hat.
   useEffect(() => {
@@ -52,6 +57,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   }, [categories, txs, kind, showAll]);
 
   const reset = () => {
+    setReceipt(null);
     setAmount('');
     setNote('');
     const today = todayISO();
@@ -70,8 +76,22 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
         date: !date || date === shownDay.current ? todayISO() : date, amount: cents, kind, accountId: effectiveAccount, toAccountId: null, categoryId,
         note: note.trim(), recurringId: null, occurrenceDate: null, partIndex: null,
       });
+      let receiptFailed = false;
+      if (receipt) {
+        try {
+          const p = await prepareFile(receipt, { documentMode: true });
+          await addDocument({
+            name: defaultDocName('receipt', t.date), kind: 'receipt', date: t.date, mime: p.mime, size: p.data.byteLength,
+            thumb: p.thumb, transactionId: t.id, recurringId: null, note: '',
+          }, p.data);
+        } catch {
+          receiptFailed = true;
+        }
+      }
       toast({
-        message: `${formatEUR(cents)} gespeichert`,
+        message: receiptFailed
+          ? `${formatEUR(cents)} gespeichert, der Beleg konnte aber nicht gelesen werden`
+          : `${formatEUR(cents)} gespeichert${receipt ? ' mit Beleg' : ''}`,
         action: { label: 'Rückgängig', onClick: () => void repo.transactions.remove(t.id) },
       });
       reset();
@@ -118,7 +138,22 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
         )}
       </div>
 
-      <button type="button" onClick={() => setShowDetails((v) => !v)} className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-1 text-sm text-slate-500">
+      <div className="mt-3 flex items-center justify-center gap-2 text-sm">
+        {receipt ? (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+            <Check size={16} /> Beleg bereit
+            <button type="button" onClick={() => setReceipt(null)} aria-label="Beleg entfernen" className="ml-1"><X size={16} /></button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => receiptInput.current?.click()} className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-100 dark:hover:bg-slate-800">
+            <Camera size={18} /> Kassenzettel fotografieren
+          </button>
+        )}
+        <input ref={receiptInput} type="file" accept="image/*,application/pdf" capture="environment" className="hidden" aria-label="Beleg fotografieren"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setReceipt(f); }} />
+      </div>
+
+      <button type="button" onClick={() => setShowDetails((v) => !v)} className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-1 text-sm text-slate-500">
         Details (Datum, Konto, Notiz) <ChevronDown size={16} className={showDetails ? 'rotate-180' : ''} />
       </button>
       {showDetails && (

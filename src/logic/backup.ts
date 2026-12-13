@@ -1,16 +1,18 @@
 import { db } from '../data/db';
 import { updateSettings } from '../data/repo';
 import { formatDateDE } from './dates';
+import { fromBase64, toBase64 } from './base64';
 import type { Account, Category, Cents, TableName, Transaction } from '../types';
 
-export const SCHEMA_VERSION = 1;
-const TABLES: TableName[] = ['accounts', 'categories', 'transactions', 'recurrings', 'budgets', 'investments'];
+/** 2 = mit Belegen/Dokumenten (documents + documentFiles als Base64). */
+export const SCHEMA_VERSION = 2;
+const TABLES: TableName[] = ['accounts', 'categories', 'transactions', 'recurrings', 'budgets', 'investments', 'documents'];
 
 export interface BackupFile {
   app: 'finanzen';
   schemaVersion: number;
   exportedAt: number;
-  data: Record<TableName | 'settings', unknown[]>;
+  data: Record<TableName | 'settings' | 'documentFiles', unknown[]>;
 }
 
 export class BackupError extends Error {
@@ -25,9 +27,10 @@ const INVALID = 'Die Datei ist kein gültiges Finanzen-Backup.';
 /** Kompletter Datenbestand inkl. gelöschter Datensätze. */
 export async function exportAll(): Promise<BackupFile> {
   const data = {} as BackupFile['data'];
-  await db.transaction('r', [...TABLES.map((t) => db[t]), db.settings], async () => {
+  await db.transaction('r', [...TABLES.map((t) => db[t]), db.settings, db.documentFiles], async () => {
     for (const t of TABLES) data[t] = await db[t].toArray();
     data.settings = await db.settings.toArray();
+    data.documentFiles = (await db.documentFiles.toArray()).map((f) => ({ id: f.id, data: toBase64(f.data) }));
   });
   return { app: 'finanzen', schemaVersion: SCHEMA_VERSION, exportedAt: Date.now(), data };
 }
@@ -65,6 +68,10 @@ const TABLE_CHECK: Record<TableName, (r: Row) => boolean> = {
     isStr(r.name) && isInt(r.currentValue) && isDate(r.valueDate) && isInt(r.monthlyContribution) &&
     typeof r.returns === 'object' && r.returns !== null &&
     ['pessimistic', 'expected', 'optimistic'].every((k) => isNum((r.returns as Row)[k])) && Array.isArray(r.history),
+  documents: (r) =>
+    isStr(r.name) && oneOf('receipt', 'invoice', 'contract', 'warranty', 'other')(r.kind) && isDate(r.date) && isStr(r.mime) &&
+    isInt(r.size) && (r.thumb === null || isStr(r.thumb)) && (r.transactionId === null || isStr(r.transactionId)) &&
+    (r.recurringId === null || isStr(r.recurringId)) && isStr(r.note),
 };
 
 /** Prüft jeden Datensatz eines Backups; wirft `BackupError`, wenn etwas nicht passt. */
@@ -75,6 +82,9 @@ function validate(f: BackupFile): void {
         throw new BackupError(INVALID);
       }
     }
+  }
+  for (const f2 of f.data.documentFiles as Row[]) {
+    if (typeof f2 !== 'object' || f2 === null || !isStr(f2.id) || !isStr(f2.data)) throw new BackupError(INVALID);
   }
 }
 
@@ -90,6 +100,10 @@ export function parseBackup(text: string): BackupFile {
   if (typeof f !== 'object' || f === null || f.app !== 'finanzen' || typeof f.schemaVersion !== 'number') throw new BackupError(INVALID);
   if (f.schemaVersion > SCHEMA_VERSION) throw new BackupError('Dieses Backup stammt aus einer neueren App-Version.');
   if (typeof f.data !== 'object' || f.data === null) throw new BackupError(INVALID);
+  // Backups vor Version 2 haben noch keine Dokumente.
+  if (f.data.documents === undefined) f.data.documents = [];
+  if (f.data.documentFiles === undefined) f.data.documentFiles = [];
+  if (!Array.isArray(f.data.documentFiles)) throw new BackupError(INVALID);
   for (const t of TABLES) if (!Array.isArray(f.data[t])) throw new BackupError(INVALID);
   if (!Array.isArray(f.data.settings)) f.data.settings = [];
   return f as BackupFile;
@@ -102,7 +116,20 @@ export async function importBackup(f: BackupFile, mode: 'replace' | 'merge'): Pr
   let updated = 0;
   type Rec = { id: string; updatedAt: number; occurrenceKey?: string };
   try {
-    await db.transaction('rw', [...TABLES.map((t) => db[t]), db.settings], async () => {
+    const files = (f.data.documentFiles as { id: string; data: string }[]).map((x) => {
+      try {
+        return { id: x.id, data: fromBase64(x.data) };
+      } catch {
+        throw new BackupError(INVALID);
+      }
+    });
+    await db.transaction('rw', [...TABLES.map((t) => db[t]), db.settings, db.documentFiles], async () => {
+      if (mode === 'replace') {
+        await db.documentFiles.clear();
+        await db.documentFiles.bulkAdd(files);
+      } else {
+        for (const file of files) if (!(await db.documentFiles.get(file.id))) await db.documentFiles.add(file);
+      }
       for (const t of TABLES) {
         const rows = f.data[t] as Rec[];
         const table = db[t] as unknown as import('dexie').Table<Rec, string>;
@@ -160,7 +187,7 @@ export function transactionsToCSV(txs: Transaction[], accounts: Account[], categ
 }
 
 /** Teilen-Menü (iPhone: „In Dateien sichern“), sonst normaler Download. `false`, wenn abgebrochen. */
-export async function shareOrDownload(content: string, filename: string, mime: string): Promise<boolean> {
+export async function shareOrDownload(content: BlobPart, filename: string, mime: string): Promise<boolean> {
   const file = new File([content], filename, { type: mime });
   if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
     try {

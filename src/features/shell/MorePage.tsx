@@ -4,7 +4,7 @@ import { PageHeader } from '../../ui/common';
 import { NAV } from './Layout';
 
 export default function MorePage() {
-  const items = NAV.filter((n) => ['/budget', '/auswertung', '/planung', '/einstellungen'].includes(n.to));
+  const items = NAV.filter((n) => ['/budget', '/auswertung', '/planung', '/dokumente', '/einstellungen'].includes(n.to));
   return (
     <>
       <PageHeader title="Mehr" />

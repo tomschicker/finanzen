@@ -55,6 +55,7 @@ export const repo = {
   recurrings: makeRepo(() => db.recurrings),
   budgets: makeRepo(() => db.budgets),
   investments: makeRepo(() => db.investments),
+  documents: makeRepo(() => db.documents),
 };
 
 export async function getSettings(): Promise<Settings> {
